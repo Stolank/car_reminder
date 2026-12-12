@@ -523,8 +523,11 @@
 
     function loadReminders() {
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        if (saved.length) return saved;
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw !== null) {
+          const saved = JSON.parse(raw);
+          return Array.isArray(saved) ? saved : [];
+        }
       } catch {}
       try {
         const old = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY) || "[]");
