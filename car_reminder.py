@@ -422,6 +422,7 @@ class CarReminderApp:
         data_menu = tk.Menu(data_button, tearoff=False)
         data_menu.add_command(label="Сохранить копию…", command=self.export_backup)
         data_menu.add_command(label="Восстановить из копии…", command=self.restore_backup)
+        data_menu.add_command(label="Открыть папку автокопий", command=self.open_backups)
         if self.load_error:
             data_menu.entryconfigure(0, state=tk.DISABLED)
         self.data_menu = data_menu
@@ -575,15 +576,28 @@ class CarReminderApp:
                 self.tree.focus_set()
             self.note_panel.pack_forget()
 
+    def open_backups(self):
+        folder = storage.backup_folder(DATA_FILE)
+        if not os.path.isdir(folder):
+            messagebox.showinfo(APP_TITLE, "После изменения существующих записей здесь появится копия.\n" + folder,
+                                parent=self.root)
+            return
+        try:
+            os.startfile(folder)
+        except (OSError, AttributeError):
+            messagebox.showinfo(APP_TITLE, folder, parent=self.root)
+
     def commit(self, updated, parent=None, selected_item=None, restoring=False):
         if self.load_error and not restoring:
             return False
         try:
+            if not restoring:
+                storage.backup_before_change(DATA_FILE, updated)
             storage.save_reminders(DATA_FILE, updated)
-        except (OSError, UnicodeError):
+        except (OSError, ValueError):
             messagebox.showerror(
                 APP_TITLE,
-                "Не удалось сохранить изменения. Проверьте доступ к папке и свободное место на диске. "
+                "Не удалось сохранить копию или изменения. Проверьте доступ к папке и свободное место на диске. "
                 "Изменения не применены.",
                 parent=parent or self.root,
             )

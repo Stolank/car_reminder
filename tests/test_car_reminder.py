@@ -134,6 +134,14 @@ class InterfaceTests(unittest.TestCase):
         self.assertIsNone(self.app.editor)
         self.assertEqual(len(storage.load_reminders(reminder.DATA_FILE)), 1)
 
+    def test_backup_failure_blocks_edit(self):
+        self.add_item()
+        before = Path(reminder.DATA_FILE).read_bytes()
+        with patch.object(storage, "write_backup", side_effect=PermissionError):
+            self.assertFalse(self.app.commit([]))
+        self.assertEqual(Path(reminder.DATA_FILE).read_bytes(), before)
+        self.assertEqual(len(self.app.reminders), 1)
+
     def test_restore_validates_confirms_and_preserves_original(self):
         self.add_item()
         working = Path(reminder.DATA_FILE)

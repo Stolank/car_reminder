@@ -47,6 +47,21 @@ class StorageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 storage.load_reminders(self.path)
 
+    def test_daily_backup_preserves_first_state_and_works_after_deletion(self):
+        from datetime import date
+        one = [{"kind": "ТО", "due_date": "19.12.2026", "note": ""}]
+        two = one + [{"kind": "Масло", "due_date": "20.12.2026", "note": ""}]
+        folder = Path(storage.backup_folder(self.path))
+        storage.save_reminders(self.path, one)
+        storage.backup_before_change(self.path, one, date(2026, 12, 12))
+        self.assertFalse(folder.exists())
+        storage.backup_before_change(self.path, two, date(2026, 12, 12))
+        storage.save_reminders(self.path, two)
+        storage.backup_before_change(self.path, [], date(2026, 12, 12))
+        storage.backup_before_change(self.path, [], date(2026, 12, 13))
+        storage.save_reminders(self.path, [])
+        self.assertEqual([storage.read_backup(f) for f in sorted(folder.glob("*.json"))], [one, two])
+
     def test_backup_format_round_trip(self):
         path = Path(self.directory.name) / "backup.json"
         items = [{"kind": "Техосмотр", "due_date": "22.10.2026", "note": "Документы"}]

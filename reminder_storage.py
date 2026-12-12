@@ -42,6 +42,24 @@ def load_reminders(data_file):
     return reminders
 
 
+def backup_folder(data_file):
+    return os.path.join(os.path.dirname(os.path.abspath(data_file)), "backups")
+
+
+def backup_before_change(data_file, updated, today=None):
+    """Preserve the first non-empty state before a change each day."""
+    if not os.path.isfile(data_file):
+        return
+    day = (today or date.today()).isoformat()
+    stem = os.path.basename(data_file)
+    path = os.path.join(backup_folder(data_file), f"car-reminders-backup-{stem}-{day}.json")
+    if os.path.isfile(path):
+        return
+    previous = read_backup(data_file)
+    if previous and previous != updated:
+        write_backup(path, previous)
+
+
 def save_reminders(data_file, reminders):
     write_json(data_file, reminders)
 
