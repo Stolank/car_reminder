@@ -111,6 +111,7 @@ function normalize(source) {
   const vehicleName=settings.vehicleName || Object.keys(cars)[0] || "";
   if (!settings.vehicleSettings && vehicleName)
     Object.assign(cars[vehicleName],{currentMileage:settings.currentMileage,avgDailyMileage:settings.avgDailyMileage,warningKm:settings.warningKm});
-  return {version:3,settings:{vehicleName,vehicles:Object.keys(cars),vehicleSettings:cars},reminders,history,notify:input.notify!==false};
+  const sequence=Number.isSafeInteger(input.sequence) && input.sequence>=0 ? input.sequence : 0;
+  return {version:3,sequence,settings:{vehicleName,vehicles:Object.keys(cars),vehicleSettings:cars},reminders,history,notify:input.notify!==false};
 }
 if (typeof module!=="undefined") module.exports={normalize,record,details,average,dayKey,validDay};

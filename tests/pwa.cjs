@@ -39,6 +39,28 @@ async function test() {
     await page.fill("#avgDailyMileage","20");
     await page.click("#addVehicleButton");
     await page.click("#newService");
+    await page.fill("#nextDate","2027-12-21");
+    await page.fill("#note","Проверка");
+    await page.click("#saveButton");
+    await page.locator('[data-action="separate"]').click();
+    assert.equal(await page.inputValue("#customTitle"),"Проверка");
+    assert.equal(await page.inputValue("#datePicker"),"2027-12-21");
+    await page.click("#saveButton");
+    await page.reload();
+    assert.equal(await page.locator(".item").count(),2);
+    await page.getByText(/Автокопия на ПК · 2/).waitFor();
+    const copy=JSON.parse(fs.readFileSync("output/test-backups/car-reminders-backup-latest.json"));
+    assert.deepEqual(copy.reminders.map(i=>i.kind),["inspection","fixed"]);
+    const stale=await fetch(address+"backup",{method:"POST",headers:{"Content-Type":"application/json",Origin:address.slice(0,-1)},
+      body:JSON.stringify({...copy,sequence:copy.sequence-1,reminders:copy.reminders.slice(0,1)})});
+    assert.equal(stale.status,409);
+    assert.equal(JSON.parse(fs.readFileSync("output/test-backups/car-reminders-backup-latest.json")).reminders.length,2);
+    await page.click("#newCar");
+    await page.fill("#vehicleName","Другая");
+    await page.fill("#currentMileage","12000");
+    await page.fill("#avgDailyMileage","20");
+    await page.click("#addVehicleButton");
+    await page.click("#newService");
     await page.selectOption("#kind","engine_oil");
     for (const [key, value] of Object.entries({datePicker:"2026-02-01",lastMileage:11000, intervalKm:6000,cost:500})) {
       await page.fill("#" + key, String(value));
@@ -86,7 +108,7 @@ async function test() {
     const restored=normalize(JSON.parse(fs.readFileSync(latest)));
     assert.equal(restored.settings.vehicleName,"Авто 2");
     assert.equal(restored.history.length,1);
-    assert.equal(restored.reminders.length,2);
+    assert.equal(restored.reminders.length,4);
     await page.screenshot({path:"output/pwa-dark.png",fullPage:true});
     await context.close();
     const stopped = once(server,"exit");
@@ -104,9 +126,12 @@ async function test() {
     await page.click("#editCar");
     page.on("dialog",dialog=>dialog.accept());
     await page.click("#removeCar");
-    assert.equal(await page.locator(".item").count(),0);
+    assert.equal(await page.inputValue("#vehicleSelect"),"Тест");
+    assert.equal(await page.locator(".item").count(),2);
+    assert.equal(await page.locator(".item").filter({hasText:"Проверка"}).count(),2);
     await page.click("#settings");
     await page.click("#undo");
+    assert.equal(await page.inputValue("#vehicleSelect"),"Авто 2");
     assert.equal(await page.locator(".item").count(),2);
     const {dayKey}=require("../model.js");
     const future=new Date();

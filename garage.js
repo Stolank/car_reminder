@@ -32,11 +32,19 @@ let queue=Promise.resolve();
 function sync() {
   if (!local || (!revision && !vehicle)) return;
   const content=JSON.stringify(state);
+  const count=state.reminders.length;
+  $("sync").textContent="Сохраняю копию на ПК…";
   queue=queue.then(async()=>{
+    if(content!==JSON.stringify(state))return;
     try {
       const response=await fetch("./backup",{method:"POST",headers:{"Content-Type":"application/json"},body:content,keepalive:content.length<15000,signal:AbortSignal.timeout(4000)});
+      if(content!==JSON.stringify(state))return;
+      if(response.status===409){
+        $("sync").textContent="Копия на ПК новее или отличается. Обновите страницу и проверьте записи.";
+        return;
+      }
       check(response.ok);
-      $("sync").textContent="Автокопия на ПК · "+(state.notify?"Напоминания включены":"Напоминания отключены");
+      $("sync").textContent="Автокопия на ПК · "+count+" напоминаний по всем машинам · "+(state.notify?"Напоминания включены":"Напоминания отключены");
     } catch {
       $("sync").textContent="Данные в браузере. Для автокопии и напоминаний запустите помощник Windows.";
     }
@@ -49,6 +57,7 @@ function commit(change) {
     change(next);
     next.settings.vehicles=Object.keys(next.settings.vehicleSettings);
     const result=normalize(next);
+    result.sequence=Math.max(Date.now(),state.sequence+1);
     const text=JSON.stringify(result);
     localStorage.setItem(key+"-previous",JSON.stringify(state));
     localStorage.setItem(key,text);
@@ -87,7 +96,9 @@ function render() {
     const i=r.i, fixed=i.kind==="fixed", km=byKm(i.kind);
     const action=(name,label)=>`<button data-id="${i.id}" data-action="${name}">${label}</button>`;
     return `<article class="item">
-      <div><b>${esc(title(i))}</b><small>${esc(i.note)}</small></div>
+      <div><b>${esc(title(i))}</b>${i.note?`<small>Заметка: ${esc(i.note)}</small>`:""}
+        ${i.note && !historyView && !fixed && !own(state.reminders).some(other=>other.kind==="fixed" && other.title===i.note.trim() && other.date===r.due)
+          ?action("separate","Создать напоминание из заметки"):""}</div>
       <div><small class="mobile">${columns[1]}</small>${fixed&&!historyView?"—":dateText(i.date)}${km&&!historyView?"<small>"+fmt(i.lastMileage)+" км</small>":""}</div>
       <div><small class="mobile">${columns[2]}</small>${historyView?(km?fmt(i.lastMileage)+" км":"—"):km?fmt(r.target)+" км"+(r.due?"<small>Прогноз "+dateText(r.due)+"</small>":""):dateText(r.due)}</div>
       <div>${historyView?fmt(i.cost)+" ₸":`<span class="badge ${r.type}">${labels[r.type]}</span><small>${r.text}</small>`}</div>
@@ -186,7 +197,8 @@ function serviceForm(item,done=false,initialKind="inspection") {
   if(done && item.kind==="fixed") {
     $("serviceForm").reset();
   }
-  $("heading").textContent=done?"Новое обслуживание":item?"Изменить запись":"Добавить обслуживание";
+  $("heading").textContent=done?"Новое обслуживание":item?"Изменить запись":initialKind==="fixed"?"Новое напоминание":"Добавить обслуживание";
+  $("saveButton").textContent=item&&!done?"Сохранить изменения":"Добавить запись";
   $("kind").value=item?.kind||initialKind;
   $("kind").disabled=!!item;
   $("datePicker").value=done?today():item?.date||today();
@@ -208,7 +220,15 @@ $("newService").onclick=()=>serviceForm();
 $("newFixed").onclick=()=>serviceForm(null,false,"fixed");
 $("list").onclick=e=>{
   const {id,action}=e.target.dataset;
-  if(id) serviceForm(visible().find(i=>i.id===id),action==="done");
+  if(!id)return;
+  const item=visible().find(i=>i.id===id);
+  if(action==="separate"){
+    serviceForm(null,false,"fixed");
+    $("customTitle").value=item.note.trim().slice(0,120);
+    $("datePicker").value=details(item,car(),today()).due||today();
+    return;
+  }
+  serviceForm(item,action==="done");
 };
 $("deleteButton").onclick=()=>{
   if(confirm("Удалить запись «"+title(selected)+"»?")) commit(s=>{
@@ -219,7 +239,7 @@ $("serviceForm").onsubmit=e=>{
   e.preventDefault();
   commit(s=>{
     const kind=val("kind"), km=byKm(kind), date=val("datePicker");
-    const item={id:crypto.randomUUID(),kind,date,vehicleName:vehicle,
+    const item={id:selected&&!completing?selected.id:crypto.randomUUID(),kind,date,vehicleName:vehicle,
       title:$("titleField").hidden?"":val("customTitle").trim(),
       lastMileage:km?+val("lastMileage"):"",intervalKm:km?+val("intervalKm"):0,
       note:val("note").trim(),cost:+val("cost")};
@@ -238,7 +258,9 @@ $("serviceForm").onsubmit=e=>{
     }
     if(selected) {
       const rows=s.history.some(i=>i.id===selected.id)&&!completing?s.history:s.reminders;
-      rows[rows.findIndex(i=>i.id===selected.id)]=item;
+      const index=rows.findIndex(i=>i.id===selected.id);
+      check(index>=0,"Запись изменилась. Обновите страницу.");
+      rows[index]=item;
     } else {
       if(!["fixed","custom"].includes(kind))
         check(!own(s.reminders).some(i=>i.kind===kind),"Такой срок уже есть. Используйте «Выполнено» или «Изменить».");

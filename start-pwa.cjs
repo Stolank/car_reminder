@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
       try {
         save(JSON.parse(content));
         res.writeHead(204).end();
-      } catch { res.writeHead(400).end(); }
+      } catch (error) { res.writeHead(error.message==="STALE_BACKUP"?409:400).end(); }
     });
     return;
   }

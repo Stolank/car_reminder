@@ -21,6 +21,11 @@ function save(input) {
   const daily=path.join(dir,"car-reminders-backup-"+date+".json");
   if (fs.existsSync(latest)) {
     const old=fs.readFileSync(latest,"utf8");
+    const previous=normalize(JSON.parse(old));
+    if (previous.sequence>data.sequence || (previous.sequence===data.sequence &&
+        JSON.stringify(previous)!==content)) {
+      throw Error("STALE_BACKUP");
+    }
     if (!fs.existsSync(daily)) write(daily,old);
     if (old===content) return;
     write(path.join(dir,"car-reminders-backup-previous.json"),old);
