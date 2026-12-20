@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Напоминалка для автомобиля</title>
+  <meta name="theme-color" content="#1769aa">
+  <script>
+    if (location.protocol !== "file:") {
+      const manifest = document.createElement("link");
+      manifest.rel = "manifest";
+      manifest.href = "./app.webmanifest";
+      document.head.append(manifest);
+    }
+  </script>
   <style>
     :root {
       --bg: #f5f7fb;
@@ -254,12 +263,31 @@
       background: #fbfcfe;
     }
 
-    .hidden { display: none; }
+    .hidden, [hidden] { display: none; }
+    .summary { margin-bottom: 14px; }
+    .grid { align-items: end; }
+    .item, .notice, .hint { overflow-wrap: anywhere; }
+    .grid > *, .item > *, .list { min-width: 0; }
+    .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+    header p { margin: 0; }
+    @media (max-width: 980px) {
+      .service-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    }
 
     @media (max-width: 880px) {
       header { flex-direction: column; }
-      .grid, .service-grid, .summary, .item { grid-template-columns: 1fr; }
+      .grid, .item { grid-template-columns: repeat(2, minmax(0,1fr)); }
       .item-actions { justify-content: flex-start; }
+    }
+    @media (max-width: 560px) {
+      .panel { padding: 12px; }
+      h1 { font-size: 24px; }
+      .service-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .service-card { min-height: 56px; padding: 8px; overflow-wrap: anywhere; }
+      .summary { gap: 5px; }
+      .summary-card { padding: 8px; font-size: 14px; }
+      .item { grid-template-columns: minmax(0,1fr); }
+      .grid > div:has(select), .grid > div:has(input[type=text]) { grid-column: 1/-1; }
     }
   </style>
 </head>
@@ -270,8 +298,12 @@
         <h1>Напоминалка для автомобиля</h1>
         <p class="muted">Простой список сроков: техосмотр, страховка, масло, коробка и свечи.</p>
       </div>
-      <button id="notifyButton" type="button">Включить уведомления</button>
+      <div class="tools">
+        <button id="install" class="primary" type="button" hidden>Установить приложение</button>
+        <button id="notifyButton" type="button">Показать уведомление</button>
+      </div>
     </header>
+    <p id="offline" class="muted" role="status" hidden></p>
 
     <div id="alertBox" class="notice"></div>
 
@@ -279,7 +311,7 @@
       <h2>1. Выберите автомобиль</h2>
       <div class="grid">
         <div>
-          <label for="vehicleName">Машина или госномер</label>
+          <label for="vehicleName">Название или госномер для добавления</label>
           <input id="vehicleName" type="text" placeholder="Например: Toyota 777">
         </div>
         <div>
@@ -336,11 +368,15 @@
           </div>
           <div id="intervalGroup">
             <label for="intervalKm">Менять через, км</label>
-            <input id="intervalKm" type="number" min="0" step="500" placeholder="6000">
+            <input id="intervalKm" type="number" min="1" step="1" placeholder="6000">
           </div>
-          <div>
+          <div id="warningGroup">
             <label for="warningKm">Предупредить за, км</label>
             <input id="warningKm" type="number" min="0" step="100" placeholder="1000">
+          </div>
+          <div id="titleGroup" class="hidden">
+            <label for="customTitle">Название напоминания</label>
+            <input id="customTitle" type="text">
           </div>
           <div>
             <label for="note">Заметка</label>
@@ -348,6 +384,8 @@
           </div>
         </div>
         <div class="button-row">
+          <button type="button" id="calendar">Выбрать дату</button>
+          <input type="date" id="datePicker" aria-label="Календарь" min="2020-01-01" max="2100-12-31" hidden>
           <button id="saveButton" class="primary" type="submit">Сохранить</button>
           <button id="cancelEditButton" type="button">Отмена</button>
           <button id="deleteButton" class="danger" type="button">Удалить выбранное</button>
@@ -393,6 +431,7 @@
     const DEFAULT_WARNING_KM = 1000;
 
     const SERVICES = {
+      fixed: { title: "Точная дата", hint: "Введите сам срок напоминания и его название." },
       all: { title: "Все", hint: "Показаны все записи выбранного автомобиля." },
       inspection: { title: "Техосмотр", years: 1, km: 0, hint: "Техосмотр считается через 1 год от даты прохождения." },
       insurance: { title: "Страховка", years: 1, km: 0, hint: "Страховка считается через 1 год от даты оформления." },
@@ -402,7 +441,21 @@
     };
 
     const serviceOrder = ["all", "inspection", "insurance", "engine_oil", "gearbox_oil", "spark_plugs"];
-    const kindOrder = serviceOrder.filter((key) => key !== "all");
+    const kindOrder = [...serviceOrder.slice(1), "fixed"];
+    const customTitle = document.getElementById("customTitle");
+    const picker = document.getElementById("datePicker");
+    document.getElementById("calendar").addEventListener("click", () => {
+      picker.hidden = false;
+      picker.value = [yearInput.value, pad(monthInput.value), pad(dayInput.value)].join("-");
+      picker.focus();
+      picker.showPicker?.();
+    });
+    picker.addEventListener("change", () => {
+      if (picker.value) {
+        [yearInput.value, monthInput.value, dayInput.value] = picker.value.split("-");
+        picker.hidden = true;
+      }
+    });
 
     const vehicleNameInput = document.getElementById("vehicleName");
     const vehicleSelect = document.getElementById("vehicleSelect");
@@ -434,6 +487,8 @@
 
     let reminders = loadReminders();
     let vehicles = [];
+    let vehicleSettings = Object.create(null);
+    let selectedVehicle = "";
     let selectedId = null;
     let activeService = "all";
     let activeFilter = "all";
@@ -441,7 +496,7 @@
     function loadReminders() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        if (Array.isArray(saved) && saved.length) return saved;
+        if (localStorage.getItem(STORAGE_KEY) !== null && Array.isArray(saved)) return saved;
       } catch {}
       try {
         const old = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY) || "[]");
@@ -463,23 +518,40 @@
       try {
         const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
         vehicles = Array.isArray(settings.vehicles) ? settings.vehicles : [];
-        vehicleNameInput.value = settings.vehicleName || "";
-        currentMileageInput.value = settings.currentMileage || "";
-        avgDailyMileageInput.value = settings.avgDailyMileage || "";
-        warningKmInput.value = settings.warningKm || String(DEFAULT_WARNING_KM);
+        selectedVehicle = settings.vehicleName || "";
+        vehicleSettings = Object.assign(Object.create(null), settings.vehicleSettings || {});
+        // The old shared mileage belongs only to the previously selected car.
+        if (!settings.vehicleSettings) vehicleSettings[selectedVehicle] = {
+          currentMileage: settings.currentMileage ?? "",
+          avgDailyMileage: settings.avgDailyMileage ?? "",
+          warningKm: settings.warningKm ?? DEFAULT_WARNING_KM
+        };
       } catch {
         warningKmInput.value = String(DEFAULT_WARNING_KM);
       }
+      vehicles = [...new Set([...vehicles, ...reminders.map((item) => item.vehicleName), selectedVehicle].filter(Boolean))];
+      loadVehicleInputs();
+    }
+
+    function loadVehicleInputs() {
+      const settings = vehicleSettings[selectedVehicle] || {};
+      vehicleNameInput.value = selectedVehicle;
+      currentMileageInput.value = settings.currentMileage ?? "";
+      avgDailyMileageInput.value = settings.avgDailyMileage ?? "";
+      warningKmInput.value = settings.warningKm ?? DEFAULT_WARNING_KM;
+    }
+
+    function settingsSnapshot() {
+      return { vehicles, vehicleName: selectedVehicle, vehicleSettings };
     }
 
     function saveSettings() {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-        vehicles,
-        vehicleName: vehicleNameInput.value.trim(),
+      vehicleSettings[selectedVehicle] = {
         currentMileage: currentMileageInput.value.trim(),
         avgDailyMileage: avgDailyMileageInput.value.trim(),
         warningKm: warningKmInput.value.trim()
-      }));
+      };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settingsSnapshot()));
     }
 
     function saveReminders() {
@@ -531,38 +603,52 @@
     }
 
     function getNumber(input) {
-      const value = Number(input.value);
+      const raw = input.value;
+      if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+      const value = Number(raw);
       return Number.isFinite(value) && value >= 0 ? value : null;
     }
 
     function getDetails(reminder) {
-      const service = SERVICES[reminder.kind] || SERVICES.inspection;
+      const service = reminder.kind === "fixed" ? {...SERVICES.fixed, title: reminder.title} : SERVICES[reminder.kind] || SERVICES.inspection;
       const lastDate = reminder.lastDate ? new Date(reminder.lastDate) : null;
       const lastMileage = reminder.lastMileage === "" ? null : Number(reminder.lastMileage);
       const intervalKm = Number(reminder.intervalKm || service.km || 0);
-      const dueDate = lastDate && service.years ? addYears(lastDate, service.years) : null;
+      const dueDate = reminder.kind === "fixed" ? lastDate : lastDate && service.years ? addYears(lastDate, service.years) : null;
       const dueMileage = intervalKm && Number.isFinite(lastMileage) ? lastMileage + intervalKm : null;
       return { service, lastDate, lastMileage, intervalKm, dueDate, dueMileage };
     }
 
     function estimateDate(reminder, details) {
       if (reminder.kind !== "engine_oil" && reminder.kind !== "gearbox_oil") return null;
-      const avg = getNumber(avgDailyMileageInput);
+      const settings = vehicleSettings[reminder.vehicleName || ""] || {};
+      const avg = getNumber({ value: settings.avgDailyMileage });
       if (!avg || !details.lastDate || !details.intervalKm) return null;
+      const current = getNumber({ value: settings.currentMileage });
+      if (current !== null && details.dueMileage !== null) {
+        if (current >= details.dueMileage) return null;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return addDays(today, Math.ceil((details.dueMileage - current) / avg));
+      }
       return addDays(details.lastDate, Math.ceil(details.intervalKm / avg));
     }
 
     function recommendedDate(reminder, details) {
+      const settings = vehicleSettings[reminder.vehicleName || ""] || {};
+      const current = getNumber({ value: settings.currentMileage });
+      if (details.dueMileage !== null && current !== null && current >= details.dueMileage) return "замена уже требуется";
       const estimated = estimateDate(reminder, details);
       if (estimated) return formatDate(estimated);
       if (details.dueDate) return formatDate(details.dueDate);
-      if (details.dueMileage !== null && !getNumber(avgDailyMileageInput)) return "введите средний пробег";
+      if (["engine_oil", "gearbox_oil"].includes(reminder.kind) && !getNumber({ value: settings.avgDailyMileage })) return "введите средний пробег";
       return "-";
     }
 
     function statusFor(reminder) {
-      const currentMileage = getNumber(currentMileageInput);
-      const warningKm = getNumber(warningKmInput) ?? DEFAULT_WARNING_KM;
+      const settings = vehicleSettings[reminder.vehicleName || ""] || {};
+      const currentMileage = getNumber({ value: settings.currentMileage });
+      const warningKm = getNumber({ value: settings.warningKm }) ?? DEFAULT_WARNING_KM;
       const details = getDetails(reminder);
       const parts = [];
       let type = "ok";
@@ -602,6 +688,11 @@
     }
 
     function renderVehicles() {
+      if (vehicleSelect.dataset.vehicles === JSON.stringify(vehicles)) {
+        vehicleSelect.value = selectedVehicle;
+        return;
+      }
+      vehicleSelect.dataset.vehicles = JSON.stringify(vehicles);
       vehicleSelect.innerHTML = '<option value="">Все автомобили</option>';
       for (const vehicle of vehicles) {
         const option = document.createElement("option");
@@ -609,12 +700,15 @@
         option.textContent = vehicle;
         vehicleSelect.appendChild(option);
       }
-      vehicleSelect.value = vehicles.includes(vehicleNameInput.value.trim()) ? vehicleNameInput.value.trim() : "";
+      vehicleSelect.value = selectedVehicle;
     }
 
     function renderServiceButtons() {
       const container = document.getElementById("serviceButtons");
-      container.innerHTML = "";
+      if (container.children.length) {
+        for (const button of container.children) button.classList.toggle("active", button.dataset.kind === activeService);
+        return;
+      }
       for (const key of serviceOrder) {
         const button = document.createElement("button");
         button.type = "button";
@@ -637,7 +731,7 @@
     }
 
     function visibleReminders() {
-      const vehicle = vehicleNameInput.value.trim();
+      const vehicle = selectedVehicle;
       return reminders
         .filter((item) => !vehicle || item.vehicleName === vehicle)
         .filter((item) => activeService === "all" || item.kind === activeService)
@@ -669,14 +763,14 @@
             ${reminder.note ? `<div class="muted">${escapeHtml(reminder.note)}</div>` : ""}
           </div>
           <div>
-            <span class="small-label">Последний раз</span>
-            <strong>${details.lastDate ? formatDate(details.lastDate) : "-"}</strong>
+            ${reminder.kind === "fixed" ? "" : `<span class="small-label">Последний раз</span>
+            <strong>${details.lastDate ? formatDate(details.lastDate) : "-"}</strong>`}
             ${details.lastMileage !== null ? `<div class="muted">${formatKm(details.lastMileage)}</div>` : ""}
           </div>
           <div>
             <span class="small-label">Следующий срок</span>
             <strong>${details.dueDate ? formatDate(details.dueDate) : details.dueMileage !== null ? formatKm(details.dueMileage) : "-"}</strong>
-            <div class="muted">Дата: ${escapeHtml(recommendedDate(reminder, details))}</div>
+            ${!details.dueDate ? `<div class="muted">Ориентировочно: ${escapeHtml(recommendedDate(reminder, details))}</div>` : ""}
             <div><span class="status ${status.type}">${escapeHtml(status.text)}</span></div>
           </div>
           <div class="item-actions">
@@ -691,7 +785,7 @@
     }
 
     function renderSummary() {
-      const vehicle = vehicleNameInput.value.trim();
+      const vehicle = selectedVehicle;
       const scoped = reminders
         .filter((item) => !vehicle || item.vehicleName === vehicle)
         .filter((item) => activeService === "all" || item.kind === activeService);
@@ -700,7 +794,7 @@
       for (const item of scoped) {
         const status = statusFor(item);
         counts[status.type] += 1;
-        if (status.type !== "ok") urgent.push(`${SERVICES[item.kind].title}: ${status.text}`);
+        if (status.type !== "ok") urgent.push(`${getDetails(item).service.title}: ${status.text}`);
       }
       document.getElementById("overdueCount").textContent = counts.overdue;
       document.getElementById("soonCount").textContent = counts.soon;
@@ -713,6 +807,11 @@
       const key = kindInput.value || "inspection";
       const service = SERVICES[key];
       const usesMileage = Boolean(service.km);
+      document.getElementById("titleGroup").classList.toggle("hidden", key !== "fixed");
+      customTitle.required = key === "fixed";
+      document.getElementById("warningGroup").classList.toggle("hidden", !usesMileage);
+      warningKmInput.disabled = !usesMileage;
+      deleteButton.hidden = !selectedId;
       mileageGroup.classList.toggle("hidden", !usesMileage);
       intervalGroup.classList.toggle("hidden", !usesMileage);
       lastMileageInput.required = usesMileage;
@@ -730,19 +829,18 @@
     }
 
     function findReminder(kind) {
-      const vehicle = vehicleNameInput.value.trim();
+      if (kind === "fixed") return null;
+      const vehicle = selectedVehicle;
       if (vehicle) {
-        const exact = reminders.find((item) => item.kind === kind && item.vehicleName === vehicle);
-        if (exact) return exact;
+        return reminders.find((item) => item.kind === kind && item.vehicleName === vehicle);
       }
-      return reminders.find((item) => item.kind === kind);
+      return null;
     }
 
     function chooseService(kind) {
       activeService = kind;
       if (kind === "all") {
         clearForm(false);
-        renderAll();
         return;
       }
       kindInput.value = kind;
@@ -752,15 +850,14 @@
         return;
       }
       clearForm(false);
-      kindInput.value = kind;
-      renderAll();
     }
 
     function clearForm(resetService = true) {
-      const vehicle = vehicleNameInput.value.trim();
+      const warning = warningKmInput.value;
       selectedId = null;
+      picker.hidden = true;
       document.getElementById("reminderForm").reset();
-      vehicleNameInput.value = vehicle;
+      warningKmInput.value = warning;
       if (resetService) activeService = "all";
       kindInput.value = activeService === "all" ? "inspection" : activeService;
       saveButton.textContent = "Сохранить";
@@ -773,13 +870,17 @@
       if (!reminder) return;
       const date = new Date(reminder.lastDate);
       selectedId = id;
+      picker.hidden = true;
+      customTitle.value = reminder.title || "";
       activeService = reminder.kind;
-      vehicleNameInput.value = reminder.vehicleName || vehicleNameInput.value;
+      selectedVehicle = reminder.vehicleName || "";
+      loadVehicleInputs();
+      saveSettings();
       kindInput.value = reminder.kind;
       dayInput.value = date.getDate();
       monthInput.value = date.getMonth() + 1;
       yearInput.value = date.getFullYear();
-      lastMileageInput.value = reminder.lastMileage || "";
+      lastMileageInput.value = reminder.lastMileage ?? "";
       intervalKmInput.value = reminder.intervalKm || "";
       noteInput.value = reminder.note || "";
       saveButton.textContent = "Сохранить изменения";
@@ -791,7 +892,7 @@
     function deleteReminder(id) {
       const reminder = reminders.find((item) => item.id === id);
       if (!reminder) return;
-      if (!confirm(`Удалить "${SERVICES[reminder.kind].title}"?`)) return;
+      if (!confirm(`Удалить "${getDetails(reminder).service.title}"?`)) return;
       reminders = reminders.filter((item) => item.id !== id);
       saveReminders();
       clearForm(false);
@@ -814,10 +915,14 @@
         return;
       }
       if (!vehicles.includes(vehicle)) vehicles.push(vehicle);
+      saveSettings();
+      if (!selectedVehicle && !vehicleSettings[vehicle]) vehicleSettings[vehicle] = { ...vehicleSettings[""] };
+      selectedVehicle = vehicle;
+      loadVehicleInputs();
       vehicleConfirm.textContent = `Автомобиль "${vehicle}" добавлен.`;
       vehicleConfirm.classList.remove("hidden");
       saveSettings();
-      renderAll();
+      chooseService(activeService);
     }
 
     function downloadFile(filename, content, type) {
@@ -862,17 +967,23 @@
         return;
       }
       const service = SERVICES[kindInput.value];
+      if (!selectedVehicle) {
+        alert("Сначала добавьте или выберите автомобиль.");
+        return;
+      }
       if (service.km && !lastMileageInput.value.trim()) {
         alert("Введите пробег при замене.");
         return;
       }
+      if (kindInput.value === "fixed" && !customTitle.value.trim()) return alert("Укажите название.");
       const reminder = {
+        title: kindInput.value === "fixed" ? customTitle.value.trim() : undefined,
         id: selectedId || makeId(),
         kind: kindInput.value,
         lastDate: date.getTime(),
         lastMileage: service.km ? Number(lastMileageInput.value) : "",
         intervalKm: service.km ? Number(intervalKmInput.value || service.km) : 0,
-        vehicleName: vehicleNameInput.value.trim(),
+        vehicleName: selectedVehicle,
         note: noteInput.value.trim()
       };
       if (reminder.vehicleName && !vehicles.includes(reminder.vehicleName)) vehicles.push(reminder.vehicleName);
@@ -884,11 +995,22 @@
     });
 
     addVehicleButton.addEventListener("click", addVehicle);
-    vehicleNameInput.addEventListener("input", () => { vehicleConfirm.classList.add("hidden"); saveSettings(); renderAll(); });
-    vehicleSelect.addEventListener("change", () => { vehicleNameInput.value = vehicleSelect.value; saveSettings(); clearForm(false); });
-    currentMileageInput.addEventListener("input", () => { saveSettings(); renderAll(); });
-    avgDailyMileageInput.addEventListener("input", () => { saveSettings(); renderAll(); });
-    warningKmInput.addEventListener("input", () => { saveSettings(); renderAll(); });
+    vehicleNameInput.addEventListener("input", () => vehicleConfirm.classList.add("hidden"));
+    vehicleSelect.addEventListener("change", () => {
+      saveSettings();
+      selectedVehicle = vehicleSelect.value;
+      loadVehicleInputs();
+      saveSettings();
+      chooseService(activeService);
+    });
+    function updateMileage() {
+      saveSettings();
+      renderSummary();
+      renderList();
+    }
+    currentMileageInput.addEventListener("input", updateMileage);
+    avgDailyMileageInput.addEventListener("input", updateMileage);
+    warningKmInput.addEventListener("input", updateMileage);
     kindInput.addEventListener("change", () => chooseService(kindInput.value));
     cancelEditButton.addEventListener("click", () => clearForm(false));
     closeEditButton.addEventListener("click", () => clearForm(false));
@@ -899,7 +1021,7 @@
         activeFilter = button.dataset.filter;
         document.querySelectorAll(".filter-button").forEach((item) => item.classList.remove("active"));
         button.classList.add("active");
-        renderAll();
+        renderList();
       });
     });
 
@@ -910,7 +1032,8 @@
     });
 
     document.getElementById("exportButton").addEventListener("click", () => {
-      downloadFile("car-reminders-backup.json", JSON.stringify(reminders, null, 2), "application/json;charset=utf-8");
+      saveSettings();
+      downloadFile("car-reminders-backup.json", JSON.stringify({ version: 2, reminders, settings: settingsSnapshot() }, null, 2), "application/json;charset=utf-8");
     });
 
     document.getElementById("csvExportButton").addEventListener("click", exportCsv);
@@ -920,10 +1043,31 @@
       if (!file) return;
       try {
         const imported = JSON.parse(await file.text());
-        if (!Array.isArray(imported)) throw new Error("bad file");
-        reminders = imported.filter((item) => item.kind && item.lastDate);
+        let entries = Array.isArray(imported) ? imported : imported.reminders;
+        const desktop = imported.format === "car-reminder-desktop" ||
+          (Array.isArray(imported) && imported.length && imported.every(item => item?.due_date));
+        if (desktop) {
+          if (!Array.isArray(imported) && imported.version !== 1) throw Error("version");
+          if (!selectedVehicle) return alert("Сначала добавьте или выберите автомобиль для этих сроков.");
+          entries = entries.map(item => {
+            if (!/^\d{2}\.\d{2}\.\d{4}$/.test(item.due_date) || !item.kind.trim()) throw Error("format");
+            const date = makeDate(...item.due_date.split(".").map(Number));
+            if (!date) throw Error("date");
+            return {kind:"fixed", title:item.kind, lastDate:date.getTime(), lastMileage:"", intervalKm:0,
+              vehicleName:selectedVehicle, note:item.note || ""};
+          });
+        }
+        if (!Array.isArray(entries) || !entries.every((item) => item && kindOrder.includes(item.kind) && item.lastDate != null && Number.isFinite(new Date(item.lastDate).getTime()) && (item.vehicleName == null || typeof item.vehicleName === "string") && (!SERVICES[item.kind].km || (item.lastMileage !== "" && Number.isFinite(Number(item.lastMileage)) && Number(item.lastMileage) >= 0 && Number(item.intervalKm) > 0)))) throw new Error("bad file");
+        const settings = Array.isArray(imported) ? null : imported.settings;
+        if (settings && (!Array.isArray(settings.vehicles) || !settings.vehicles.every((name) => typeof name === "string") || typeof settings.vehicleName !== "string" || !settings.vehicleSettings || typeof settings.vehicleSettings !== "object" || Array.isArray(settings.vehicleSettings))) throw new Error("bad settings");
+        if (!confirm(desktop ? `Добавить сроки (${entries.length}) для «${selectedVehicle}»?` : "Заменить текущие записи данными из копии?")) return;
+        const restored = entries.map((item) => ({ ...item, id: makeId() }));
+        reminders = desktop ? reminders.concat(restored) : restored;
+        if (settings) localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
         saveReminders();
-        renderAll();
+        loadSettings();
+        saveSettings();
+        clearForm();
       } catch {
         alert("Не удалось загрузить копию.");
       } finally {
@@ -937,16 +1081,61 @@
         return;
       }
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") return;
+      if (permission !== "granted") return alert("Браузер не разрешил уведомления.");
       const urgent = reminders.filter((item) => statusFor(item).type !== "ok");
-      new Notification("Напоминалка для автомобиля", {
-        body: urgent.length ? urgent.map((item) => `${SERVICES[item.kind].title}: ${statusFor(item).text}`).join("\n") : "Срочных напоминаний нет."
-      });
+      const options = {
+        body: urgent.length ? urgent.map((item) => `${getDetails(item).service.title}: ${statusFor(item).text}`).join("\n") : "Срочных напоминаний нет."
+      };
+      try {
+        const worker = navigator.serviceWorker?.controller && await navigator.serviceWorker.ready;
+        if (worker) await worker.showNotification(document.title, options);
+        else new Notification(document.title, options);
+      } catch { alert(options.body); }
     });
 
     loadSettings();
     renderKindOptions();
     renderAll();
+  </script>
+  <script type="module">
+    const install = document.getElementById("install");
+    const status = document.getElementById("offline");
+    let promptEvent;
+    let ready = false;
+    window.addEventListener("beforeinstallprompt", event => {
+      event.preventDefault();
+      promptEvent = event;
+      install.hidden = !ready;
+    });
+    install.onclick = async () => {
+      install.hidden = true;
+      const event = promptEvent;
+      promptEvent = null;
+      await event.prompt();
+    };
+    window.addEventListener("appinstalled", () => {
+      install.hidden = true;
+      status.textContent = "Приложение установлено. Можно работать без интернета.";
+    });
+    if (location.protocol !== "file:") {
+      status.hidden = false;
+      status.textContent = "Подготовка к работе без интернета…";
+      try {
+        const registration = await navigator.serviceWorker.register("./sw.js");
+        if (!registration.active && registration.installing) {
+          const worker = registration.installing;
+          worker.addEventListener("statechange", () => {
+            if (!ready && worker.state === "redundant") status.textContent = "Загрузка прервана. Перезапустите установку.";
+          });
+        }
+        await navigator.serviceWorker.ready;
+        ready = true;
+        install.hidden = !promptEvent;
+        status.textContent = "Готово к работе без интернета";
+      } catch {
+        status.textContent = "Не удалось подготовить автономную работу. Проверьте доступ к сайту и обновите страницу.";
+      }
+    }
   </script>
 </body>
 </html>

@@ -1,0 +1,23 @@
+{
+  "name": "Напоминалка для автомобиля",
+  "short_name": "Автосроки",
+  "lang": "ru",
+  "id": "./reminder_easy.html",
+  "start_url": "./reminder_easy.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1769aa",
+  "background_color": "#f5f7fb",
+  "icons": [
+    {
+      "src": "./car-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./car-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
