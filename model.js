@@ -27,7 +27,13 @@ function average(car) {
     const first=rows[0], last=rows.at(-1);
     return (last.km-first.km)/days(first.date,last.date);
   }
-  return num(car.avgDailyMileage);
+  return num(car.avgDailyMileage) ?? 14;
+}
+function mileageToday(car,today) {
+  const actual=num(car.currentMileage);
+  const last=car.readings?.at(-1);
+  if(actual===null || !last || last.km!==actual) return actual;
+  return actual+Math.floor(Math.max(0,days(last.date,today))*average(car));
 }
 function record(car,date,km,today) {
   check(validDay(date) && date<=today,"Проверьте дату показания.");
@@ -41,17 +47,19 @@ function record(car,date,km,today) {
 function details(item,car,today) {
   const title=item.title || services[item.kind][0];
   const km=byKm(item.kind);
-  let due, left, target, limit=30;
+  let due, left, target, projected=false, limit=30;
   if (km) {
     target=Number(item.lastMileage)+Number(item.intervalKm);
     limit=num(car.warningKm) ?? 1000;
     const current=num(car.currentMileage);
     if (current===null || current<item.lastMileage)
       return {title,target,type:"unknown",text:"Уточните пробег"};
-    left=target-current;
+    const estimate=mileageToday(car,today);
+    projected=estimate>current;
+    left=target-estimate;
     const speed=average(car);
     if (speed>0 && left>0) {
-      const n=Math.ceil(left/speed);
+      const n=Math.ceil((target-current)/speed);
       if (n<2900000) due=plus(car.readings?.at(-1)?.date || today,n);
     }
   } else {
@@ -65,8 +73,10 @@ function details(item,car,today) {
     left=days(today,due);
   }
   const type=left<=0?"late":left<=limit?"soon":"ok";
-  const text=left===0?"Уже пора":(left<0?"Сверх срока ":"")+Math.abs(left)+(km?" км":" дн.");
-  return {title,due,target,left,type,text};
+  let text=left===0?"Уже пора":(left<0?"Сверх срока ":"")+Math.abs(left)+(km?" км":" дн.");
+  if(projected)
+    text="По расчёту "+(left>0?"осталось ":left<0?"превышение ":"")+(left===0?"пора менять":Math.abs(left)+" км");
+  return {title,due,target,left,type,text,projected};
 }
 function normalize(source) {
   const input=Array.isArray(source)?{reminders:source}:source;
@@ -114,4 +124,4 @@ function normalize(source) {
   const sequence=Number.isSafeInteger(input.sequence) && input.sequence>=0 ? input.sequence : 0;
   return {version:3,sequence,settings:{vehicleName,vehicles:Object.keys(cars),vehicleSettings:cars},reminders,history,notify:input.notify!==false};
 }
-if (typeof module!=="undefined") module.exports={normalize,record,details,average,dayKey,validDay};
+if (typeof module!=="undefined") module.exports={normalize,record,details,average,dayKey,validDay,mileageToday};

@@ -78,7 +78,10 @@ function render() {
   $("newFixed").disabled=!vehicle;
   const c=car() || {};
   $("odo").textContent=num(c.currentMileage)===null?"Указать":fmt(c.currentMileage)+" км";
-  $("average").textContent=average(c)===null?"—":fmt(average(c))+" км";
+  const last=c.readings?.at(-1);
+  $("measured").textContent=last?"Замер "+dateText(last.date):"";
+  $("estimated").textContent=last?fmt(mileageToday(c,today()))+" км":vehicle?"Укажите замер":"—";
+  $("average").textContent=vehicle?fmt(average(c))+" км":"—";
   $("spent").textContent=fmt(own([...state.history,...state.reminders]).reduce((sum,i)=>sum+i.cost,0))+" ₸";
   $("plan").classList.toggle("active",!historyView);
   $("past").classList.toggle("active",historyView);
@@ -119,7 +122,10 @@ function carForm(edit) {
   $("carHeading").textContent=editingCar?"Автомобиль и пробег":"Новый автомобиль";
   $("vehicleName").value=editingCar?vehicle:"";
   for(const id of ["currentMileage","avgDailyMileage","warningKm"]) $(id).value=c[id]??(id==="warningKm"?1000:"");
-  $("readingDate").max=$("readingDate").value=today();
+  $("avgDailyMileage").value=c.avgDailyMileage==null || c.avgDailyMileage===""?14:c.avgDailyMileage;
+  $("readingDate").max=today();
+  $("readingDate").value=c.readings?.at(-1)?.date||today();
+  $("currentMileage").oninput=()=>{ $("readingDate").value=today(); };
   $("auto").checked=c.auto??false;
   const last=c.readings?.at(-1);
   $("calc").textContent=last?"Последнее показание "+dateText(last.date)+" · "+fmt(last.km)+" км":"Для расчёта нужны показания за два разных дня.";
@@ -186,7 +192,7 @@ function previewMileage() {
     return;
   }
   const d=details({kind,lastMileage,intervalKm},car(),today());
-  const remaining=d.left>0?"Осталось "+fmt(d.left)+" км":d.text;
+  const remaining=d.left>0 && !d.projected?"Осталось "+fmt(d.left)+" км":d.text;
   output.textContent="Следующая замена на "+fmt(d.target)+" км. "+remaining;
 }
 $("useCurrent").onclick=()=>{

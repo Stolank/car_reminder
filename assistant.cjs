@@ -38,8 +38,10 @@ function alerts(state,now) {
   const lines=[];
   for(const item of state.reminders){
     const d=details(item,state.settings.vehicleSettings[item.vehicleName],dayKey(now));
-    if(["late","soon"].includes(d.type)) lines.push(item.vehicleName+" · "+d.title+" · "+d.text);
-    else if(d.target && d.due && d.due<=dayKey(now)) lines.push(item.vehicleName+" · "+d.title+" · проверьте пробег");
+    if(["late","soon"].includes(d.type)){
+      const action=d.target ? (d.type==="late"?"Пора менять":"Скоро замена")+" на "+d.target+" км · " : "";
+      lines.push(item.vehicleName+" · "+d.title+" · "+action+d.text);
+    }
   }
   return lines;
 }

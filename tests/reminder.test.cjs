@@ -1,7 +1,22 @@
 const assert=require("node:assert/strict");
-const {normalize,record,average,details}=require("../model.js");
+const {normalize,record,average,details,mileageToday}=require("../model.js");
 const {alerts}=require("../assistant.cjs");
 const date="2026-12-20";
+const base=record({warningKm:1000},date,206000,date);
+assert.equal(mileageToday(base,"2026-12-21"),206014);
+assert.equal(mileageToday({...base,avgDailyMileage:0},"2026-12-21"),206000);
+assert.equal(mileageToday(record(base,"2026-12-22",206010,"2026-12-22"),"2026-12-23"),206024);
+const checks=[["engine_oil",6000],["gearbox_oil",50000],["spark_plugs",20000]].map(([kind,intervalKm])=>
+  ({kind,intervalKm,date,vehicleName:"A",lastMileage:207014-intervalKm}));
+const background=normalize({settings:{vehicleSettings:{A:base}},reminders:checks});
+assert.equal(alerts(background,new Date(2026,11,20,10)).length,0);
+assert.equal(alerts(background,new Date(2026,11,21,8)).length,0);
+const soon=alerts(background,new Date(2026,11,21,9));
+assert.equal(soon.length,3);
+assert.ok(soon.every(text=>text.includes("осталось 1000 км")));
+assert.equal(alerts(background,new Date(2027,2,5,9)).filter(t=>t.includes("Пора менять")).length,3);
+assert.equal(base.currentMileage,206000);
+assert.equal(details(checks[0],base,date).due,details(checks[0],base,"2026-12-30").due);
 const custom=normalize({reminders:[{kind:"inspection",date:"2026-05-20",nextDate:"2026-12-21",vehicleName:"A"}]});
 assert.equal(alerts(custom,new Date(2026,11,20,12)).length,1);
 assert.equal(details(custom.reminders[0],{},date).left,1);

@@ -153,6 +153,7 @@ async function test() {
     await page.click("#newCar");
     await page.fill("#vehicleName","Интервалы");
     await page.fill("#currentMileage","206000");
+    assert.equal(await page.inputValue("#avgDailyMileage"),"14");
     await page.click("#addVehicleButton");
     for(const [kind,reading,interval,target] of [
       ["engine_oil",206000,6000,212000],
@@ -174,6 +175,20 @@ async function test() {
     await page.reload();
     const saved=(await page.innerText("#list")).replace(/\s/g,"");
     for(const expected of [212000,240000,220000,6000,34000,14000])assert.ok(saved.includes(expected+"км"));
+    const yesterday=new Date();
+    yesterday.setDate(yesterday.getDate()-1);
+    await page.click("#newCar");
+    await page.fill("#vehicleName","Прогноз");
+    await page.fill("#currentMileage","206000");
+    await page.fill("#readingDate",dayKey(yesterday));
+    await page.click("#addVehicleButton");
+    await page.reload();
+    assert.equal((await page.innerText("#estimated")).replace(/\s/g,""),"206014км");
+    assert.equal((await page.innerText("#odo")).replace(/\s/g,""),"206000км");
+    await page.click("#editCar");
+    await page.fill("#avgDailyMileage","20");
+    await page.click("#addVehicleButton");
+    assert.equal((await page.innerText("#estimated")).replace(/\s/g,""),"206020км");
     console.log("PASS: restricted local server, install resources, layouts, offline restart with saved mileage");
   } finally {
     if (!server.killed) server.kill();

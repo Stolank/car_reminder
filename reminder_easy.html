@@ -33,7 +33,8 @@
     <button id="newFixed">+ Точная дата</button>
   </section>
   <div class="stats">
-    <button id="mileage"><span>Пробег · обновить</span><b id="odo"></b></button>
+    <button id="mileage"><span>Пробег · обновить</span><b id="odo"></b><small id="measured"></small></button>
+    <div><span>Расчётный на сегодня</span><b id="estimated"></b></div>
     <div><span>В среднем за день</span><b id="average"></b></div>
     <div><span>Расходы за всё время</span><b id="spent"></b></div>
   </div>
@@ -48,7 +49,7 @@
   <label>Текущий пробег, км<input id="currentMileage" type="number" min="0" max="99999999"></label>
   <label>Дата показания<input id="readingDate" type="date" required></label>
   <label>Средний пробег в день, км<input id="avgDailyMileage" type="number" step="any" min="0" max="10000"></label>
-  <label class="check"><input id="auto" type="checkbox">Рассчитывать по показаниям</label>
+  <label class="check"><input id="auto" type="checkbox">Уточнять средний пробег по двум и более замерам</label>
   <small id="calc"></small>
   <label>Предупреждать за, км<input id="warningKm" type="number" min="0" required></label>
   <div class="bar"><button class="primary" id="addVehicleButton">Сохранить</button><button type="button" data-close>Отмена</button><button type="button" class="danger" id="removeCar">Удалить</button></div>
