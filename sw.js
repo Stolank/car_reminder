@@ -1,5 +1,5 @@
 const prefix = "car-reminder-" + self.registration.scope + "-";
-const cacheName = prefix + "v2.2";
+const cacheName = prefix + "v2.3";
 const files = ["reminder_easy.html", "app.webmanifest", "car-192.png", "car-512.png", "garage.js", "garage.css", "model.js"]
   .map(file => new URL(file, self.registration.scope).href);
 

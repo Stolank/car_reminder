@@ -150,6 +150,30 @@ async function test() {
     await page.reload();
     assert.equal(await page.locator(".item").count(),4);
     assert.equal(await page.locator(".item").filter({hasText:tomorrow.split("-").reverse().join(".")}).count(),2);
+    await page.click("#newCar");
+    await page.fill("#vehicleName","Интервалы");
+    await page.fill("#currentMileage","206000");
+    await page.click("#addVehicleButton");
+    for(const [kind,reading,interval,target] of [
+      ["engine_oil",206000,6000,212000],
+      ["gearbox_oil",190000,50000,240000],
+      ["spark_plugs",200000,20000,220000]
+    ]){
+      await page.click("#newService");
+      await page.selectOption("#kind","engine_oil");
+      await page.click("#useCurrent");
+      if(kind!=="engine_oil"){
+        await page.selectOption("#kind",kind);
+        assert.equal(await page.inputValue("#lastMileage"),"");
+        await page.fill("#lastMileage",String(reading));
+      }
+      assert.equal(await page.inputValue("#intervalKm"),String(interval));
+      assert.ok((await page.innerText("#nextMileage")).replace(/\s/g,"").includes(target+"км"));
+      await page.click("#saveButton");
+    }
+    await page.reload();
+    const saved=(await page.innerText("#list")).replace(/\s/g,"");
+    for(const expected of [212000,240000,220000,6000,34000,14000])assert.ok(saved.includes(expected+"км"));
     console.log("PASS: restricted local server, install resources, layouts, offline restart with saved mileage");
   } finally {
     if (!server.killed) server.kill();

@@ -51,6 +51,9 @@ form{display:grid;gap:13px}
 h2,p{margin:0}
 .check{display:flex;gap:10px;align-items:center}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#mileagePreview{display:grid;gap:8px}
+#useCurrent{justify-self:start;color:var(--blue);font-size:14px}
+#nextMileage{font-weight:600}
 .mobile{display:none!important}
 @media(max-width:980px){
  .item{grid-template-columns:repeat(2,minmax(0,1fr))}

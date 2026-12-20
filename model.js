@@ -1,7 +1,7 @@
 "use strict";
 const services = {
   inspection:["Техосмотр",0], insurance:["Страховка",0],
-  engine_oil:["Масло в двигателе",5000], gearbox_oil:["Масло в коробке",50000],
+  engine_oil:["Масло в двигателе",6000], gearbox_oil:["Масло в АКПП",50000],
   spark_plugs:["Свечи",20000], air:["Воздушный фильтр",null],
   cabin:["Салонный фильтр",null], coolant:["Антифриз",null],
   brake:["Тормозная жидкость",null], custom:["Другое по пробегу",null],

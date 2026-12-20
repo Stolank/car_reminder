@@ -170,6 +170,30 @@ function updateDeadline() {
   $("nextDate").value=validDay(date)?details({kind:val("kind"),date},{},today()).due:"";
 }
 $("datePicker").onchange=updateDeadline;
+function previewMileage() {
+  const kind=val("kind");
+  $("mileagePreview").hidden=!byKm(kind);
+  if(!byKm(kind))return;
+  const current=num(car().currentMileage);
+  $("useCurrent").hidden=current===null;
+  $("useCurrent").textContent="Подставить текущий пробег · "+fmt(current)+" км";
+  const output=$("nextMileage");
+  output.textContent="";
+  if(!$("lastMileage").validity.valid || !$("intervalKm").validity.valid)return;
+  const lastMileage=+val("lastMileage"), intervalKm=+val("intervalKm");
+  if(current!==null && lastMileage>current){
+    output.textContent="Пробег при замене выше текущего. Обновите показание автомобиля.";
+    return;
+  }
+  const d=details({kind,lastMileage,intervalKm},car(),today());
+  const remaining=d.left>0?"Осталось "+fmt(d.left)+" км":d.text;
+  output.textContent="Следующая замена на "+fmt(d.target)+" км. "+remaining;
+}
+$("useCurrent").onclick=()=>{
+  $("lastMileage").value=car().currentMileage;
+  previewMileage();
+};
+$("lastMileage").oninput=$("intervalKm").oninput=previewMileage;
 for(const [k,[label]] of Object.entries(services)) $("kind").add(new Option(label,k));
 function fields() {
   const k=val("kind"), km=byKm(k);
@@ -185,11 +209,15 @@ function fields() {
   $("nextField").hidden=!annual;
   $("nextDate").disabled=!annual;
   $("nextDate").required=annual;
-  $("dateLabel").textContent=k==="fixed"?"Срок напоминания":annual?"Дата последнего оформления":"Дата обслуживания";
+  $("dateLabel").textContent=k==="fixed"?"Срок напоминания":annual?"Дата последнего оформления":"Дата замены";
   $("datePicker").max=k==="fixed"?"9999-12-31":today();
   updateDeadline();
 }
-$("kind").onchange=fields;
+$("kind").onchange=()=>{
+  $("lastMileage").value="";
+  fields();
+  previewMileage();
+};
 function serviceForm(item,done=false,initialKind="inspection") {
   if(!vehicle) return carForm(false);
   selected=item;
@@ -210,6 +238,7 @@ function serviceForm(item,done=false,initialKind="inspection") {
   }
   $("lastMileage").value=done?car().currentMileage??"":item?.lastMileage??"";
   if(item) $("intervalKm").value=item.intervalKm||"";
+  previewMileage();
   $("customTitle").value=item?.title||"";
   $("note").value=done && item.kind!=="fixed"?"":item?.note||"";
   $("cost").value=done && item.kind!=="fixed"?"":item?.cost||"";
