@@ -1,6 +1,7 @@
 #Программа-напоминалка для автомобиля
 import calendar
 import os
+import sys
 from datetime import date, datetime
 import tkinter as tk
 from tkinter import font as tkfont
@@ -788,4 +789,6 @@ def run_app():
 
 
 if __name__ == "__main__":
+    if "--user-data" in sys.argv[1:]:
+        DATA_FILE = storage.reminder_data_path(user_profile=True)
     run_app()

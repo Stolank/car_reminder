@@ -25,6 +25,15 @@ class StorageTests(unittest.TestCase):
         storage.save_reminders(target, [])
         self.assertEqual(storage.load_reminders(target), [])
 
+    def test_shortcut_reopens_packaged_data_without_changing_source_default(self):
+        with patch.dict(os.environ, {"LOCALAPPDATA": self.directory.name}):
+            with patch.object(sys, "frozen", True, create=True):
+                target = storage.reminder_data_path()
+            items = [{"kind": "ТО", "due_date": "25.02.2027", "note": ""}]
+            storage.save_reminders(target, items)
+            self.assertEqual(storage.load_reminders(storage.reminder_data_path(user_profile=True)), items)
+            self.assertEqual(Path(storage.reminder_data_path()), Path(storage.__file__).with_name("reminders.json"))
+
     def test_round_trip_russian_and_missing_file(self):
         self.assertEqual(storage.load_reminders(self.path), [])
         items = [{"kind": "Техосмотр", "due_date": "22.10.2026", "note": "Документы"}]

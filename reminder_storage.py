@@ -11,8 +11,8 @@ from datetime import date
 BACKUP_FORMAT = "car-reminder-desktop"
 
 
-def reminder_data_path():
-    if getattr(sys, "frozen", False):
+def reminder_data_path(*, user_profile=False):
+    if user_profile or getattr(sys, "frozen", False):
         local_dir = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/AppData/Local")
         return os.path.join(local_dir, "CarReminder", "reminders.json")
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "reminders.json")
