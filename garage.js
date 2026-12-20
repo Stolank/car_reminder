@@ -66,6 +66,7 @@ function render() {
   if (!vehicle) $("vehicleSelect").add(new Option("Добавьте автомобиль",""));
   $("vehicleSelect").value=vehicle;
   $("editCar").disabled=!vehicle;
+  $("newFixed").disabled=!vehicle;
   const c=car() || {};
   $("odo").textContent=num(c.currentMileage)===null?"Указать":fmt(c.currentMileage)+" км";
   $("average").textContent=average(c)===null?"—":fmt(average(c))+" км";
@@ -121,7 +122,9 @@ $("carForm").onsubmit=e=>{
   commit(s=>{
     const name=val("vehicleName").trim();
     const cars=s.settings.vehicleSettings;
-    check(name && !Object.keys(cars).some(n=>(!editingCar || n!==vehicle) && n.toLowerCase()===name.toLowerCase()),"Введите уникальное название.");
+    check(name,"Введите название автомобиля.");
+    check(!Object.keys(cars).some(n=>(!editingCar || n!==vehicle) && n.toLowerCase()===name.toLowerCase()),
+      "Этот автомобиль уже есть. Для нового напоминания закройте форму и нажмите «+ Точная дата» или «+ Обслуживание».");
     let c=editingCar?cars[vehicle]:{};
     const km=num(val("currentMileage"));
     const min=Math.max(0,...(editingCar?own([...s.history,...s.reminders]):[]).map(i=>Number(i.lastMileage)||0));
@@ -149,6 +152,13 @@ $("removeCar").onclick=()=>{
   });
 };
 let selected, completing;
+function updateDeadline() {
+  if ($("nextField").hidden) return;
+  const date=val("datePicker");
+  $("nextDate").min=date;
+  $("nextDate").value=validDay(date)?details({kind:val("kind"),date},{},today()).due:"";
+}
+$("datePicker").onchange=updateDeadline;
 for(const [k,[label]] of Object.entries(services)) $("kind").add(new Option(label,k));
 function fields() {
   const k=val("kind"), km=byKm(k);
@@ -160,11 +170,16 @@ function fields() {
     $(field).disabled=!km;
   }
   $("intervalKm").value=services[k][1]||"";
-  $("dateLabel").textContent=k==="fixed"?"Срок напоминания":"Дата обслуживания";
+  const annual=k==="inspection" || k==="insurance";
+  $("nextField").hidden=!annual;
+  $("nextDate").disabled=!annual;
+  $("nextDate").required=annual;
+  $("dateLabel").textContent=k==="fixed"?"Срок напоминания":annual?"Дата последнего оформления":"Дата обслуживания";
   $("datePicker").max=k==="fixed"?"9999-12-31":today();
+  updateDeadline();
 }
 $("kind").onchange=fields;
-function serviceForm(item,done=false) {
+function serviceForm(item,done=false,initialKind="inspection") {
   if(!vehicle) return carForm(false);
   selected=item;
   completing=done;
@@ -172,10 +187,11 @@ function serviceForm(item,done=false) {
     $("serviceForm").reset();
   }
   $("heading").textContent=done?"Новое обслуживание":item?"Изменить запись":"Добавить обслуживание";
-  $("kind").value=item?.kind||"inspection";
+  $("kind").value=item?.kind||initialKind;
   $("kind").disabled=!!item;
-  fields();
   $("datePicker").value=done?today():item?.date||today();
+  fields();
+  if(!done && item?.nextDate) $("nextDate").value=item.nextDate;
   if(done && item.kind==="fixed"){
     $("dateLabel").textContent="Дата выполнения";
     $("datePicker").max=today();
@@ -189,6 +205,7 @@ function serviceForm(item,done=false) {
   $("service").showModal();
 }
 $("newService").onclick=()=>serviceForm();
+$("newFixed").onclick=()=>serviceForm(null,false,"fixed");
 $("list").onclick=e=>{
   const {id,action}=e.target.dataset;
   if(id) serviceForm(visible().find(i=>i.id===id),action==="done");
@@ -206,6 +223,7 @@ $("serviceForm").onsubmit=e=>{
       title:$("titleField").hidden?"":val("customTitle").trim(),
       lastMileage:km?+val("lastMileage"):"",intervalKm:km?+val("intervalKm"):0,
       note:val("note").trim(),cost:+val("cost")};
+    if(!$("nextField").hidden) item.nextDate=val("nextDate");
     const c=car();
     check(!km || num(c.currentMileage)===null || item.lastMileage<=c.currentMileage,
       "Пробег при замене выше текущего. Сначала обновите показание автомобиля.");

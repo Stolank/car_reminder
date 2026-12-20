@@ -61,7 +61,7 @@ function details(item,car,today) {
       d.setFullYear(d.getFullYear()+1);
       if (month!==d.getMonth()) d.setDate(0);
     }
-    due=dayKey(d);
+    due=item.nextDate || dayKey(d);
     left=days(today,due);
   }
   const type=left<=0?"late":left<=limit?"soon":"ok";
@@ -96,6 +96,8 @@ function normalize(source) {
     add(vehicleName);
     const date=item.date || dayKey(new Date(item.lastDate));
     check(validDay(date) && (item.date || item.lastDate!=null));
+    if(item.nextDate!=null) check(["inspection","insurance"].includes(item.kind) &&
+      validDay(item.nextDate) && item.nextDate>=date,"Проверьте следующий срок.");
     if (byKm(item.kind)) check(Number.isSafeInteger(num(item.lastMileage)) && item.lastMileage>=0 &&
       Number.isSafeInteger(num(item.intervalKm)) && item.intervalKm>0);
     if (["custom","fixed"].includes(item.kind)) check(typeof item.title==="string" && item.title.trim());

@@ -108,6 +108,23 @@ async function test() {
     await page.click("#settings");
     await page.click("#undo");
     assert.equal(await page.locator(".item").count(),2);
+    const {dayKey}=require("../model.js");
+    const future=new Date();
+    future.setDate(future.getDate()+1);
+    const tomorrow=dayKey(future);
+    await page.click("#newService");
+    await page.fill("#datePicker","2026-05-20");
+    await page.locator("#datePicker").blur();
+    assert.equal(await page.inputValue("#nextDate"),"2027-05-20");
+    await page.fill("#nextDate",tomorrow);
+    await page.click("#saveButton");
+    await page.click("#newFixed");
+    await page.fill("#customTitle","Проверка срока");
+    await page.fill("#datePicker",tomorrow);
+    await page.click("#saveButton");
+    await page.reload();
+    assert.equal(await page.locator(".item").count(),4);
+    assert.equal(await page.locator(".item").filter({hasText:tomorrow.split("-").reverse().join(".")}).count(),2);
     console.log("PASS: restricted local server, install resources, layouts, offline restart with saved mileage");
   } finally {
     if (!server.killed) server.kill();
