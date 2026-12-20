@@ -30,17 +30,28 @@ async function test() {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.goto(url);
+    page.setDefaultTimeout(4000);
     await page.getByText("Готово к работе без интернета").waitFor({timeout:12000});
     await page.locator("#install").waitFor({timeout:10000});
+    await page.click("#newCar");
     await page.fill("#vehicleName", "Тест");
+    await page.fill("#currentMileage","12000");
+    await page.fill("#avgDailyMileage","20");
     await page.click("#addVehicleButton");
-    await page.click('[data-kind="engine_oil"]');
-    for (const [key, value] of Object.entries({day:1, month:2, year:2026, currentMileage:12000, avgDailyMileage:20, lastMileage:11000, intervalKm:6000})) {
+    await page.click("#newService");
+    await page.selectOption("#kind","engine_oil");
+    for (const [key, value] of Object.entries({datePicker:"2026-02-01",lastMileage:11000, intervalKm:6000,cost:500})) {
       await page.fill("#" + key, String(value));
     }
+    await page.fill("#lastMileage","13000");
+    page.once("dialog",dialog=>{assert.match(dialog.message(),/выше/);dialog.accept()});
+    await page.click("#saveButton");
+    assert.ok(await page.isVisible("#service"));
+    await page.fill("#lastMileage","11000");
     await page.click("#saveButton");
     await page.locator(".item").getByText(/5000 км/).waitFor({timeout:5000});
     page.on("dialog", dialog => dialog.accept());
+    await page.click("#settings");
     await page.setInputFiles("#importInput", {
       name:"desktop.json", mimeType:"application/json",
       buffer:Buffer.from(JSON.stringify({format:"car-reminder-desktop", version:1,
@@ -54,6 +65,29 @@ async function test() {
       await page.screenshot({path:"output/pwa-" + width + ".png", fullPage:true});
     }
     assert.deepEqual(errors, []);
+    await page.locator(".item").filter({hasText:"Масло в двигателе"}).locator('[data-action="done"]').click();
+    await page.fill("#cost","800");
+    await page.click("#saveButton");
+    assert.match(await page.innerText("#spent"),/1\s300/);
+    await page.click("#past");
+    assert.equal(await page.locator(".item").count(),3);
+    await page.click("#editCar");
+    await page.fill("#vehicleName","Авто 2");
+    await page.click("#addVehicleButton");
+    await page.click("#theme");
+    await page.getByText(/Автокопия на ПК/).waitFor();
+    await page.waitForFunction(()=>document.querySelector("#vehicleSelect").value==="Авто 2");
+    const latest=path.resolve("output","test-backups","car-reminders-backup-latest.json");
+    const {normalize}=require("../model.js");
+    for(let attempt=0;attempt<30;attempt++){
+      if(JSON.parse(fs.readFileSync(latest)).settings.vehicleName==="Авто 2")break;
+      await delay(100);
+    }
+    const restored=normalize(JSON.parse(fs.readFileSync(latest)));
+    assert.equal(restored.settings.vehicleName,"Авто 2");
+    assert.equal(restored.history.length,1);
+    assert.equal(restored.reminders.length,2);
+    await page.screenshot({path:"output/pwa-dark.png",fullPage:true});
     await context.close();
     const stopped = once(server,"exit");
     server.kill();
@@ -64,7 +98,16 @@ async function test() {
     const response = await page.goto(url);
     assert.ok(response.fromServiceWorker());
     assert.equal(await page.locator(".item").count(),2);
-    await page.locator(".item").getByText(/5000 км/).waitFor({timeout:5000});
+    await page.locator(".item").getByText(/6000 км/).waitFor({timeout:5000});
+    assert.equal(await page.inputValue("#vehicleSelect"),"Авто 2");
+    assert.ok(await page.locator("html.dark").count());
+    await page.click("#editCar");
+    page.on("dialog",dialog=>dialog.accept());
+    await page.click("#removeCar");
+    assert.equal(await page.locator(".item").count(),0);
+    await page.click("#settings");
+    await page.click("#undo");
+    assert.equal(await page.locator(".item").count(),2);
     console.log("PASS: restricted local server, install resources, layouts, offline restart with saved mileage");
   } finally {
     if (!server.killed) server.kill();
